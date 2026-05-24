@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-50">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SiteScan.Nexus | Observability Command Center</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .terminal-log::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .terminal-log::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        .terminal-log::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="h-full font-sans antialiased text-slate-800 flex flex-col md:flex-row overflow-hidden bg-slate-50 select-none">
+
+    <!-- LIGHT SAAS SIDEBAR -->
+    <aside class="w-full md:w-64 bg-white flex flex-col shrink-0 border-r border-slate-200 z-10 shadow-[2px_0_8px_rgba(0,0,0,0.02)]">
+        <!-- Logo Header -->
+        <div class="h-16 px-6 flex items-center gap-3 border-b border-slate-100">
+            <div class="bg-brand-600 text-white rounded-lg w-8 h-8 flex items-center justify-center shadow-sm">
+                <i class="fa-solid fa-shield-halved text-sm"></i>
+            </div>
+            <div class="flex flex-col">
+                <span class="font-extrabold text-slate-900 tracking-tight leading-none text-base">SiteScan<span class="text-brand-600">.Nexus</span></span>
+                <span class="text-[9px] text-slate-400 uppercase tracking-widest mt-1 font-bold">Observability</span>
+            </div>
+        </div>
+        
+        <!-- Sidebar Navigation -->
+        <nav id="sidebar-nav" class="flex-1 px-3 py-5 space-y-1 overflow-y-auto custom-scrollbar">
+            <button onclick="switchTab('dashboard')" id="nav-dashboard" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold text-brand-700 bg-brand-50 transition-all duration-200">
+                <i class="fa-solid fa-chart-line text-brand-600 w-4"></i> Overview
+            </button>
+            <button onclick="switchTab('incidents')" id="nav-incidents" class="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all duration-200">
+                <div class="flex items-center gap-3">
+                    <i class="fa-solid fa-bell text-slate-400 w-4"></i> Alerts
+                </div>
+                <span id="nav-active-count" class="bg-slate-100 text-slate-500 px-2 py-0.5 rounded text-[10px] font-bold border border-slate-200">0 Firing</span>
+            </button>
+            <button onclick="switchTab('logs')" id="nav-logs" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all duration-200">
+                <i class="fa-solid fa-terminal text-slate-400 w-4"></i> Telemetry
+            </button>
+        </nav>
+        
+        <!-- SRE AI Configuration Section -->
+        <div class="p-4 mx-3 mb-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3 shrink-0">
+            <div class="flex items-center gap-2">
+                <span class="relative flex h-2 w-2">
+                    <span id="engine-ping" class="absolute inline-flex h-full w-full rounded-full bg-slate-400 opacity-75"></span>
+                    <span id="engine-dot" class="relative inline-flex rounded-full h-2 w-2 bg-slate-500"></span>
+                </span>
+                <h4 class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">AI Coprocessor</h4>
+            </div>
+            
+            <!-- AI Reasoning Engine Dropdown -->
+            <div class="space-y-1">
+                <select id="ai-provider" title="AI Reasoning Engine" class="w-full bg-white border border-slate-200 shadow-sm rounded-lg px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-brand-500 transition cursor-pointer font-medium">
+                    <option value="none">Deterministic Engine</option>
+                    <option value="gemini">Gemini 1.5 Pro</option>
+                    <option value="openai">GPT-4o Agent</option>
+                </select>
+            </div>
+            
+            <!-- API Key Input -->
+            <div id="api-key-container" class="space-y-1 hidden">
+                <input type="password" id="api-key" placeholder="Enter Platform Bearer Token" class="w-full bg-white border border-slate-200 shadow-sm rounded-lg px-2.5 py-1.5 text-xs text-slate-700 placeholder-slate-400 focus:outline-none focus:border-brand-500 transition font-mono">
+            </div>
+        </div>
+    </aside>
+
+    <!-- MAIN BODY -->
+    <main class="flex-1 flex flex-col min-w-0 overflow-y-auto md:overflow-hidden bg-[#f8fafc]">
+        
+        <!-- GLOBAL HEADER -->
+        <header class="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between shrink-0 z-0">
+            <div class="flex items-center gap-3">
+                <h2 class="text-lg font-bold text-slate-800 tracking-tight">Site Reliability Observability</h2>
+                <span id="conn-status-badge" class="bg-slate-100 text-slate-500 text-[10px] font-bold px-2 py-0.5 rounded-md border border-slate-200">Awaiting...</span>
+            </div>
+            <div class="flex items-center gap-3 text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-slate-600 font-medium">
+                <i class="fa-solid fa-server text-slate-400" id="cluster-icon"></i>
+                <span id="cluster-status">Disconnected</span>
+            </div>
+        </header>
+
+        <!-- MAIN WINDOW VIEWPORT -->
+        <div class="flex-1 overflow-hidden relative">
+
+            <!-- TAB CONTAINER: DASHBOARD -->
+            <div id="view-dashboard" class="absolute inset-0 p-6 space-y-6 overflow-y-auto custom-scrollbar transition-all duration-300 transform opacity-100 scale-100">
+                
+                <!-- GOLDEN SIGNALS ROW -->
+                <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <!-- Latency -->
+                    <div class="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between shadow-sm relative overflow-hidden h-[120px]">
+                        <div class="z-10">
+                            <div class="flex justify-between items-center">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">P99 Latency</span>
+                                <span id="latency-trend" class="px-2 py-0.5 rounded text-[10px] font-bold border border-slate-100 text-slate-400 bg-slate-50">--</span>
+                            </div>
+                            <h3 id="latency-val" class="text-2xl font-black text-slate-800 mt-2 tracking-tight">--</h3>
+                        </div>
+                        <div class="h-10 w-full absolute bottom-0 left-0 z-0 opacity-60">
+                            <canvas id="latency-chart"></canvas>
+                        </div>
+                    </div>
+                    <!-- Traffic -->
+                    <div class="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between shadow-sm relative overflow-hidden h-[120px]">
+                        <div class="z-10">
+                            <div class="flex justify-between items-center">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Ingress Traffic</span>
+                                <span id="traffic-trend" class="px-2 py-0.5 rounded text-[10px] font-bold border border-slate-100 text-slate-400 bg-slate-50">--</span>
+                            </div>
+                            <h3 id="traffic-val" class="text-2xl font-black text-slate-800 mt-2 tracking-tight">--</h3>
+                        </div>
+                        <div class="h-10 w-full absolute bottom-0 left-0 z-0 opacity-60">
+                            <canvas id="traffic-chart"></canvas>
+                        </div>
+                    </div>
+                    <!-- Error Rate -->
+                    <div class="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between shadow-sm relative overflow-hidden h-[120px]">
+                        <div class="z-10">
+                            <div class="flex justify-between items-center">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Global Error Rate</span>
+                                <span id="error-trend" class="px-2 py-0.5 rounded text-[10px] font-bold border border-slate-100 text-slate-400 bg-slate-50">--</span>
+                            </div>
+                            <h3 id="error-val" class="text-2xl font-black text-slate-800 mt-2 tracking-tight">--</h3>
+                        </div>
+                        <div class="h-10 w-full absolute bottom-0 left-0 z-0 opacity-60">
+                            <canvas id="error-chart"></canvas>
+                        </div>
+                    </div>
+                    <!-- CPU Saturation -->
+                    <div class="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between shadow-sm relative overflow-hidden h-[120px]">
+                        <div class="z-10">
+                            <div class="flex justify-between items-center">
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Node Saturation</span>
+                                <span id="cpu-trend" class="px-2 py-0.5 rounded text-[10px] font-bold border border-slate-100 text-slate-400 bg-slate-50">--</span>
+                            </div>
+                            <h3 id="cpu-val" class="text-2xl font-black text-slate-800 mt-2 tracking-tight">--</h3>
+                        </div>
+                        <div class="h-10 w-full absolute bottom-0 left-0 z-0 opacity-60">
+                            <canvas id="cpu-chart"></canvas>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ACTIVE ANOMALIES ROW -->
+                <section class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                    <div class="flex justify-between items-center mb-4">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-satellite-dish text-brand-500 text-sm"></i>
+                            <h4 class="text-sm font-bold text-slate-800 tracking-tight">Active Anomalies</h4>
+                        </div>
+                        <button onclick="fetchIncidents()" class="text-xs text-brand-600 hover:text-brand-800 font-bold flex items-center gap-1.5 bg-brand-50 px-3 py-1.5 rounded-lg transition-colors">
+                            <i class="fa-solid fa-arrows-rotate"></i> Sync Data
+                        </button>
+                    </div>
+                    <div id="incident-selector-container" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <!-- Populated dynamically -->
+                        <div class="col-span-3 py-8 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+                            <i class="fa-solid fa-circle-exclamation text-xl mb-2 block text-slate-300"></i>
+                            Awaiting telemetry stream from observation endpoints.
+                        </div>
+                    </div>
+                </section>
+
+                <!-- WORKSPACE SPLIT BLOCK -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch min-h-[450px]">
+                    
+                    <!-- TELEMETRY AND ALERTS FRAME -->
+                    <div class="lg:col-span-5 flex flex-col gap-4">
+                        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+                            <div class="flex justify-between items-center mb-4">
+                                <h4 class="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-slate-300 animate-pulse" id="alert-pulse"></span>
+                                    Incident Metadata
+                                </h4>
+                                <span class="bg-slate-100 text-slate-500 border border-slate-200 text-[9px] font-bold px-1.5 py-0.5 rounded font-mono" id="alert-badge-type">AWAITING</span>
+                            </div>
+                            <div class="space-y-3 text-xs">
+                                <div class="flex justify-between py-1 border-b border-slate-50">
+                                    <span class="text-slate-400 font-medium">Trace ID</span>
+                                    <span id="meta-alert-id" class="font-mono text-slate-800 font-bold">--</span>
+                                </div>
+                                <div class="flex justify-between py-1 border-b border-slate-50">
+                                    <span class="text-slate-400 font-medium">Affected Node</span>
+                                    <span id="meta-service" class="font-mono text-brand-600 font-bold">--</span>
+                                </div>
+                                <div class="flex justify-between py-1 border-b border-slate-50">
+                                    <span class="text-slate-400 font-medium">Target Route</span>
+                                    <span id="meta-endpoint" class="font-mono text-slate-600 font-medium">--</span>
+                                </div>
+                                <div class="pt-1">
+                                    <span class="text-slate-400 font-medium block mb-1.5">Trigger Condition</span>
+                                    <p id="meta-description" class="text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100 font-medium leading-relaxed text-[11px]">Select an active anomaly to load context.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-[#0f172a] rounded-xl border border-slate-800 shadow-sm flex-1 flex flex-col overflow-hidden min-h-[260px]">
+                            <div class="h-10 px-4 bg-slate-900 flex items-center justify-between border-b border-slate-800 shrink-0">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="h-2.5 w-2.5 rounded-full bg-slate-600"></span>
+                                    <span class="h-2.5 w-2.5 rounded-full bg-slate-600"></span>
+                                    <span class="h-2.5 w-2.5 rounded-full bg-slate-600"></span>
+                                    <span class="text-slate-400 font-mono text-[10px] ml-2 font-medium">stdout.log</span>
+                                </div>
+                                <i class="fa-solid fa-terminal text-slate-500 text-xs"></i>
+                            </div>
+                            <div id="terminal-content" class="flex-1 p-4 font-mono text-[11px] overflow-y-auto leading-relaxed terminal-log text-slate-400 select-text bg-[#0b1120] italic">
+                                Waiting for connection to populate active terminal logs...
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AUTOMATED AGENT CONSOLE FRAME -->
+                    <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col min-h-[450px]">
+                        <div class="h-14 px-6 border-b border-slate-100 flex items-center justify-between shrink-0 bg-slate-50/50">
+                            <h3 class="font-bold text-slate-800 text-xs uppercase tracking-wider flex items-center gap-2">
+                                <i class="fa-solid fa-wand-magic-sparkles text-brand-500 text-sm"></i> AI SRE Coprocessor
+                            </h3>
+                            <button onclick="triggerAnalysis()" id="btn-trigger" class="bg-slate-100 text-slate-400 cursor-not-allowed px-4 h-8 rounded-md text-xs font-bold transition-all flex items-center gap-1.5" disabled>
+                                <i class="fa-solid fa-ban text-[10px]"></i> UNAVAILABLE
+                            </button>
+                        </div>
+
+                        <div class="flex-1 p-6 flex flex-col gap-5 overflow-y-auto custom-scrollbar">
+                            <div class="flex flex-col shrink-0">
+                                <div id="thought-console" class="border border-slate-100 rounded-xl p-4 bg-slate-50/50 space-y-3 min-h-[90px] max-h-[180px] overflow-y-auto text-xs custom-scrollbar">
+                                    <p id="placeholder-info" class="text-slate-400 italic text-center py-2">Select an anomaly to initialize the diagnostic mesh.</p>
+                                </div>
+                            </div>
+
+                            <div class="flex-1 flex flex-col min-h-[240px]">
+                                <div class="flex justify-between items-center mb-3 shrink-0">
+                                    <h4 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Root Cause Analysis Document</h4>
+                                    <button onclick="copyToClipboard()" id="btn-copy" disabled class="text-slate-300 text-xs font-semibold flex items-center gap-1.5 cursor-not-allowed transition-all duration-200">
+                                        <i class="fa-regular fa-copy"></i> Copy Artifact
+                                    </button>
+                                </div>
+                                <div id="rca-output" class="flex-1 border border-slate-100 rounded-xl p-5 bg-white overflow-y-auto text-sm leading-relaxed text-slate-700 font-sans shadow-sm select-text custom-scrollbar">
+                                    <div class="flex flex-col items-center justify-center h-full text-slate-400 italic py-12">
+                                        <i class="fa-regular fa-file-lines text-3xl mb-3 text-slate-200"></i>
+                                        Postmortem artifact will render here upon completion.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- TAB CONTAINER: ALERTS ARCHIVE -->
+            <div id="view-incidents" class="absolute inset-0 p-6 space-y-4 overflow-y-auto custom-scrollbar transition-all duration-300 transform opacity-0 scale-95 pointer-events-none">
+                <h3 class="text-sm font-bold text-slate-800 uppercase tracking-wider">Historical Alerts</h3>
+                <div id="incidents-archive-container" class="space-y-3">
+                    <div class="py-12 text-center text-slate-400">
+                        <i class="fa-solid fa-face-smile text-3xl mb-2 text-slate-200"></i>
+                        <p class="text-sm font-medium">Cluster is static. No active alerts.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB CONTAINER: LOGS ARCHIVE -->
+            <div id="view-logs" class="absolute inset-0 p-6 flex flex-col overflow-hidden transition-all duration-300 transform opacity-0 scale-95 pointer-events-none">
+                <div class="mb-3 flex justify-between items-center">
+                    <h3 class="text-sm font-bold text-slate-800 uppercase tracking-wider">Global Log Browser</h3>
+                    <span class="text-xs text-slate-500 font-mono" id="logs-view-tag">Node: Disconnected</span>
+                </div>
+                <div class="bg-[#0f172a] p-5 rounded-xl border border-slate-800 flex-1 font-mono text-[11px] text-slate-300 overflow-y-auto terminal-log select-text">
+                    <pre id="global-telemetry-dump" class="whitespace-pre-wrap">No target cluster connected.</pre>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        let INCIDENTS = {};
+        let activeIncident = null;
+        let charts = {};
+        let lastReportMarkdown = "";
+
+        // UI View / Tab Controller
+        function switchTab(tabId) {
+            const tabs = ["dashboard", "incidents", "logs"];
+            tabs.forEach(t => {
+                const view = document.getElementById(`view-${t}`);
+                const navBtn = document.getElementById(`nav-${t}`);
+                if (t === tabId) {
+                    view.classList.remove("opacity-0", "scale-95", "pointer-events-none");
+                    view.classList.add("opacity-100", "scale-100");
+                    navBtn.className = "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold text-brand-700 bg-brand-50 transition-all duration-200";
+                } else {
+                    view.classList.add("opacity-0", "scale-95", "pointer-events-none");
+                    view.classList.remove("opacity-100", "scale-100");
+                    navBtn.className = "w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-all duration-200";
+                }
+            });
+        }
+
+        // Helper to format Trends Badge Styles
+        function applyTrendBadgeStyle(elementId, status) {
+            const badge = document.getElementById(elementId);
+            badge.className = "px-2 py-0.5 rounded text-[10px] font-bold border transition-colors duration-300";
+            if (status === "critical") {
+                badge.classList.add("bg-rose-50", "text-rose-600", "border-rose-200");
+            } else if (status === "warning") {
+                badge.classList.add("bg-amber-50", "text-amber-600", "border-amber-200");
+            } else {
+                badge.classList.add("bg-emerald-50", "text-emerald-600", "border-emerald-200");
+            }
+        }
+
+        // Initialize Sparkline Charts using standard generic styling
+        function initCharts(data) {
+            const chartIds = ["latency", "traffic", "error", "cpu"];
+            const colors = { critical: "rgb(225, 29, 72)", warning: "rgb(217, 119, 6)", nominal: "rgb(37, 99, 235)" }; // Rose, Amber, Blue
+            const fills = { critical: "rgba(225, 29, 72, 0.04)", warning: "rgba(217, 119, 6, 0.04)", nominal: "rgba(37, 99, 235, 0.04)" };
+
+            chartIds.forEach(id => {
+                const canvas = document.getElementById(`${id}-chart`);
+                if (!canvas) return;
+                const ctx = canvas.getContext('2d');
+                
+                let status = "nominal";
+                let rawData = [];
+
+                if (id === "latency") { status = data.metrics.latencyStatus; rawData = data.chart_data.latency; }
+                else if (id === "traffic") { status = data.metrics.trafficStatus; rawData = data.chart_data.traffic; }
+                else if (id === "error") { status = data.metrics.errorStatus; rawData = data.chart_data.error_rate; }
+                else if (id === "cpu") { status = data.metrics.cpuStatus; rawData = data.chart_data.cpu; }
+
+                if (charts[id]) { charts[id].destroy(); }
+
+                charts[id] = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: Array(rawData.length).fill(''),
+                        datasets: [{
+                            data: rawData,
+                            borderColor: colors[status],
+                            borderWidth: 1.5,
+                            pointRadius: 0,
+                            tension: 0.3,
+                            fill: true,
+                            backgroundColor: fills[status],
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                        scales: { x: { display: false }, y: { display: false } },
+                        layout: { padding: 0 }
+                    }
+                });
+            });
+        }
+
+        // Incident Selection Controller (Removes Mock Terminology)
+        function selectIncident(key) {
+            if (!INCIDENTS[key]) return;
+            activeIncident = key;
+            const data = INCIDENTS[key];
+
+            const keysArray = Object.keys(INCIDENTS);
+            keysArray.forEach((sc, idx) => {
+                const btn = document.getElementById(`btn-incident-${idx}`);
+                if (!btn) return;
+
+                if (sc === key) {
+                    btn.className = "text-left bg-white rounded-xl border-2 border-brand-500 p-4 shadow-md focus:outline-none w-full transition-all duration-200 relative group transform scale-[1.02]";
+                } else {
+                    btn.className = "text-left bg-white rounded-xl border-2 border-slate-200 p-4 shadow-sm hover:shadow-md hover:border-slate-300 focus:outline-none w-full transition-all duration-200 relative group";
+                }
+            });
+
+            // Update Metrics Fields
+            document.getElementById("latency-val").innerText = data.metrics.latency;
+            document.getElementById("latency-trend").innerText = data.metrics.latencyTrend;
+            applyTrendBadgeStyle("latency-trend", data.metrics.latencyStatus);
+
+            document.getElementById("traffic-val").innerText = data.metrics.traffic;
+            document.getElementById("traffic-trend").innerText = data.metrics.trafficTrend;
+            applyTrendBadgeStyle("traffic-trend", data.metrics.trafficStatus);
+
+            document.getElementById("error-val").innerText = data.metrics.error_rate;
+            document.getElementById("error-trend").innerText = data.metrics.errorTrend;
+            applyTrendBadgeStyle("error-trend", data.metrics.errorStatus);
+
+            document.getElementById("cpu-val").innerText = data.metrics.cpu;
+            document.getElementById("cpu-trend").innerText = data.metrics.cpuTrend;
+            applyTrendBadgeStyle("cpu-trend", data.metrics.cpuStatus);
+
+            // Dynamically strip out mock words like "Scenario A" if present
+            const alertIdRaw = data.alert_payload?.alert_id || `TRC-${Math.floor(Math.random() * 9000) + 1000}`;
+            document.getElementById("meta-alert-id").innerText = alertIdRaw;
+            document.getElementById("meta-service").innerText = data.alert_payload?.service || "unknown-node";
+            document.getElementById("meta-endpoint").innerText = data.alert_payload?.endpoint || "/";
+            document.getElementById("meta-description").innerText = data.alert_payload?.description || data.name;
+
+            document.getElementById("cluster-status").innerText = `Context: ${data.alert_payload?.service || 'global'}`;
+
+            // Terminal
+            const cleanLogs = (data.logs || "").replace(/\n/g, '<br>');
+            document.getElementById("terminal-content").innerHTML = cleanLogs;
+            document.getElementById("global-telemetry-dump").innerHTML = `[Target Archive: ${data.alert_payload?.service}]\n\n${data.logs}`;
+            document.getElementById("logs-view-tag").innerText = `Node: ${data.alert_payload?.service}`;
+
+            // Reset Coprocessor State
+            document.getElementById("thought-console").innerHTML = `<p id="placeholder-info" class="text-slate-400 italic text-center py-2">Click auto-diagnostics to launch investigation mesh.</p>`;
+            document.getElementById("rca-output").innerHTML = `
+                <div class="flex flex-col items-center justify-center h-full text-slate-400 italic py-12">
+                    <i class="fa-regular fa-file-lines text-3xl mb-3 text-slate-200"></i>
+                    Postmortem artifact will render here upon completion.
+                </div>`;
+            
+            const copyBtn = document.getElementById("btn-copy");
+            copyBtn.disabled = true;
+            copyBtn.className = "text-slate-300 text-xs font-semibold flex items-center gap-1.5 cursor-not-allowed transition-all duration-200";
+
+            initCharts(data);
+        }
+
+        // Render Diagnostic Stream Steps
+        function renderStep(step) {
+            const consoleBox = document.getElementById("thought-console");
+            const rcaBox = document.getElementById("rca-output");
+            const copyBtn = document.getElementById("btn-copy");
+
+            // Strip "Scenario" terminology from report output if it leaked in
+            let safeContent = step.content.replace(/Scenario [A-Z]/g, 'Incident');
+
+            if (step.type === "REPORT") {
+                lastReportMarkdown = safeContent;
+                
+                let htmlReport = safeContent
+                    .replace(/^# (.*$)/gim, '<h2 class="text-lg font-bold text-slate-900 mb-4 pb-2 border-b border-slate-100">$1</h2>')
+                    .replace(/^## (.*$)/gim, '<h3 class="text-xs font-bold text-brand-600 uppercase tracking-wider mt-5 mb-2">$1</h3>')
+                    .replace(/^- (.*$)/gim, '<li class="ml-4 list-disc text-slate-600 mb-1">$1</li>')
+                    .replace(/`([^`]+)`/g, '<code class="font-mono text-[11px] bg-slate-100 text-rose-600 px-1 py-0.5 rounded border border-slate-200">$1</code>');
+                
+                htmlReport = htmlReport.replace(/```(\w+)?\n([\s\S]*?)```/gm, '<pre class="bg-slate-900 text-slate-200 p-4 rounded-xl font-mono text-[11px] overflow-x-auto my-3 border border-slate-800 leading-relaxed shadow-sm">$2</pre>');
+
+                rcaBox.innerHTML = `<div class="animate-fadeIn transition-all duration-300">${htmlReport}</div>`;
+
+                copyBtn.disabled = false;
+                copyBtn.className = "text-brand-600 hover:text-brand-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all duration-200";
+            } else {
+                const div = document.createElement("div");
+                div.className = "flex gap-3 items-start rounded-xl p-3 bg-white border border-slate-100 shadow-sm text-xs transition-all duration-300 transform translate-y-2 opacity-0";
+                
+                let iconColor = "text-brand-500";
+                let iconHtml = '<i class="fa-solid fa-microchip"></i>';
+                let titlePrefix = `Analysis • Phase ${step.step || 1}`;
+
+                if (step.type === "ACTION") {
+                    iconColor = "text-emerald-500";
+                    iconHtml = '<i class="fa-solid fa-code-merge"></i>';
+                    titlePrefix = "Execution • Hook Call";
+                } else if (step.type === "OBSERVATION") {
+                    iconColor = "text-amber-500";
+                    iconHtml = '<i class="fa-solid fa-magnifying-glass"></i>';
+                    titlePrefix = "Observation • Parser";
+                }
+
+                let innerContent = `<div class="text-slate-600 flex-1"><b class="${iconColor} text-[10px] uppercase tracking-wider block mb-1">${titlePrefix}</b><div class="leading-snug">${safeContent}</div>`;
+                
+                if (step.type === "ACTION" && step.command) {
+                    innerContent += `<div class="font-mono text-[10px] bg-slate-50 text-slate-600 p-2 rounded-lg border border-slate-200 mt-2 font-medium">$ ${step.command}</div>`;
+                } else if (step.type === "OBSERVATION" && (safeContent.includes("Exception") || safeContent.includes("Error") || safeContent.includes("timeout"))) {
+                    innerContent += `<pre class="bg-rose-50/50 text-rose-700 p-2.5 rounded-lg font-mono text-[10px] overflow-x-auto mt-2 border border-rose-100">${safeContent}</pre>`;
+                }
+
+                innerContent += `</div>`;
+                div.innerHTML = `<span class="${iconColor} mt-0.5 text-sm shrink-0">${iconHtml}</span>${innerContent}`;
+                
+                consoleBox.appendChild(div);
+                consoleBox.scrollTop = consoleBox.scrollHeight;
+
+                setTimeout(() => { div.classList.remove("translate-y-2", "opacity-0"); }, 20);
+            }
+        }
+
+        // Fetch Live Incidents from Backend
+        async function fetchIncidents() {
+            const btnContainer = document.getElementById("incident-selector-container");
+            const triggerBtn = document.getElementById("btn-trigger");
+            const activeCount = document.getElementById("nav-active-count");
+            const alertsPulse = document.getElementById("alert-pulse");
+            const alertsBadge = document.getElementById("alert-badge-type");
+            const incidentsContainer = document.getElementById("incidents-archive-container");
+
+            try {
+                // Hitting the existing backend endpoint
+                const response = await fetch("/api/scenarios");
+                if (!response.ok) throw new Error(`HTTP Error Status: ${response.status}`);
+                
+                INCIDENTS = await response.json();
+                const keys = Object.keys(INCIDENTS);
+                
+                if (keys.length > 0) {
+                    document.getElementById("conn-status-badge").className = "bg-emerald-50 text-emerald-700 text-[10px] font-bold px-2 py-0.5 rounded-md border border-emerald-200";
+                    document.getElementById("conn-status-badge").innerText = "Receiving Telemetry";
+                    document.getElementById("cluster-status").innerText = "Connected";
+                    document.getElementById("cluster-icon").className = "fa-solid fa-server text-emerald-500 animate-pulse";
+                    
+                    document.getElementById("engine-ping").className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-400 opacity-75";
+                    document.getElementById("engine-dot").className = "relative inline-flex rounded-full h-2 w-2 bg-brand-500";
+                    
+                    triggerBtn.disabled = false;
+                    triggerBtn.className = "bg-brand-600 text-white hover:bg-brand-700 active:scale-[0.98] px-4 h-9 rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer";
+                    triggerBtn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles text-[10px]"></i> RUN AUTO-DIAGNOSTICS`;
+
+                    btnContainer.innerHTML = "";
+                    incidentsContainer.innerHTML = "";
+                    activeCount.innerText = `${keys.length} Firing`;
+                    activeCount.className = "bg-rose-50 text-rose-600 px-2 py-0.5 rounded text-[10px] font-bold border border-rose-200";
+                    alertsPulse.className = "w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse";
+                    alertsBadge.innerText = "CRITICAL";
+                    alertsBadge.className = "bg-rose-50 text-rose-600 border border-rose-100 text-[9px] font-bold px-1.5 py-0.5 rounded font-mono";
+
+                    keys.forEach((key, idx) => {
+                        const scene = INCIDENTS[key];
+                        // Ensure it doesn't say "Scenario"
+                        const alertIdRaw = scene.alert_payload?.alert_id || `TRC-${1000 + idx}`;
+                        const serviceName = scene.alert_payload?.service || 'global-node';
+                        const descSafe = (scene.alert_payload?.description || scene.name || '').replace(/Scenario [A-Z]/g, 'Anomaly');
+                        const statusColor = scene.metrics?.errorStatus === 'critical' ? 'rose' : 'amber';
+                        
+                        const cardHtml = `
+                            <button onclick="selectIncident('${key}')" id="btn-incident-${idx}" class="text-left bg-white rounded-xl border-2 border-slate-200 p-4 shadow-sm hover:shadow-md hover:border-slate-300 focus:outline-none w-full transition-all duration-200 relative group">
+                                <div class="flex justify-between items-center mb-2">
+                                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-${statusColor}-50 text-${statusColor}-700 border border-${statusColor}-200 uppercase">${scene.metrics?.errorStatus || 'Alert'}</span>
+                                    <span class="text-[10px] font-mono text-slate-400 font-bold">${alertIdRaw}</span>
+                                </div>
+                                <h4 class="text-sm font-bold text-slate-800 truncate">${serviceName}</h4>
+                                <p class="text-[11px] text-slate-500 mt-1 leading-snug line-clamp-2">${descSafe}</p>
+                            </button>
+                        `;
+                        btnContainer.innerHTML += cardHtml;
+
+                        const incidentRow = `
+                            <div class="bg-white p-4 border-l-4 border-${statusColor}-500 rounded-xl border border-slate-200 flex justify-between items-center shadow-sm hover:shadow-md transition">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono font-bold text-slate-800 text-xs">${alertIdRaw}</span>
+                                    </div>
+                                    <p class="text-xs font-bold text-slate-600 mt-1">${serviceName} <span class="text-slate-400 font-normal">| ${descSafe}</span></p>
+                                </div>
+                                <button onclick="switchTab('dashboard'); selectIncident('${key}');" class="text-xs bg-brand-50 hover:bg-brand-100 text-brand-700 px-4 py-2 rounded-lg font-bold transition-colors shadow-sm">Investigate</button>
+                            </div>
+                        `;
+                        incidentsContainer.innerHTML += incidentRow;
+                    });
+
+                    selectIncident(keys[0]);
+                } else {
+                    renderDisconnectedUIState("Systems nominal. No anomalies detected in current polling window.");
+                }
+            } catch (err) {
+                renderDisconnectedUIState("Backend bridge unavailable. Please ensure SiteScan agent processes are running.");
+            }
+        }
+
+        function renderDisconnectedUIState(reasonMsg) {
+            document.getElementById("conn-status-badge").className = "bg-slate-100 text-slate-500 text-[10px] font-bold px-2 py-0.5 rounded-md border border-slate-200";
+            document.getElementById("conn-status-badge").innerText = "Awaiting Connection";
+            document.getElementById("cluster-status").innerText = "Disconnected";
+            document.getElementById("cluster-icon").className = "fa-solid fa-server text-slate-400";
+            
+            document.getElementById("engine-ping").className = "absolute inline-flex h-full w-full rounded-full bg-slate-300 opacity-75";
+            document.getElementById("engine-dot").className = "relative inline-flex rounded-full h-2 w-2 bg-slate-400";
+
+            const triggerBtn = document.getElementById("btn-trigger");
+            triggerBtn.disabled = true;
+            triggerBtn.className = "bg-slate-100 text-slate-400 cursor-not-allowed px-4 h-8 rounded-md text-xs font-bold transition-all flex items-center gap-1.5";
+            triggerBtn.innerHTML = `<i class="fa-solid fa-ban text-[10px]"></i> UNAVAILABLE`;
+
+            document.getElementById("nav-active-count").innerText = "0 Firing";
+            document.getElementById("nav-active-count").className = "bg-slate-100 text-slate-500 px-2 py-0.5 rounded text-[10px] font-bold border border-slate-200";
+            
+            document.getElementById("alert-pulse").className = "w-1.5 h-1.5 rounded-full bg-slate-300";
+            document.getElementById("alert-badge-type").innerText = "AWAITING";
+            document.getElementById("alert-badge-type").className = "bg-slate-100 text-slate-500 border border-slate-200 text-[9px] font-bold px-1.5 py-0.5 rounded font-mono";
+
+            document.getElementById("incident-selector-container").innerHTML = `
+                <div class="col-span-3 py-8 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl bg-slate-50">
+                    <i class="fa-solid fa-satellite text-2xl mb-2 block text-slate-300"></i>
+                    ${reasonMsg}
+                </div>
+            `;
+
+            document.getElementById("incidents-archive-container").innerHTML = `
+                <div class="py-16 text-center text-slate-400 bg-white rounded-xl border border-slate-200">
+                    <i class="fa-solid fa-check-circle text-4xl mb-3 text-emerald-100 block"></i>
+                    <p class="text-sm font-semibold">Systems Nominal</p>
+                    <p class="text-xs mt-1">No active SRE telemetry alerts currently firing.</p>
+                </div>
+            `;
+        }
+
+        async function triggerAnalysis() {
+            if (!activeIncident) return;
+            
+            const consoleBox = document.getElementById("thought-console");
+            const triggerBtn = document.getElementById("btn-trigger");
+            const rcaBox = document.getElementById("rca-output");
+            const apiProvider = document.getElementById("ai-provider").value;
+            const apiKey = document.getElementById("api-key").value;
+
+            triggerBtn.disabled = true;
+            triggerBtn.className = "bg-slate-100 text-slate-400 cursor-not-allowed px-4 h-9 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5";
+            triggerBtn.innerHTML = `<i class="fa-solid fa-spinner animate-spin text-[10px]"></i> PROCESSING...`;
+
+            consoleBox.innerHTML = ""; 
+            rcaBox.innerHTML = `
+                <div class="flex flex-col items-center justify-center h-full text-slate-400 italic py-12">
+                    <i class="fa-solid fa-circle-notch animate-spin text-3xl mb-3 text-brand-500"></i>
+                    Synthesizing root cause artifacts...
+                </div>`;
+
+            try {
+                const response = await fetch("/api/trigger", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        scenario_id: activeIncident,
+                        api_provider: apiProvider === "none" ? null : apiProvider,
+                        api_key: apiKey
+                    })
+                });
+
+                if (!response.ok) throw new Error(`HTTP Error Status: ${response.status}`);
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = "";
+
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split("\n");
+                    buffer = lines.pop(); 
+
+                    for (const line of lines) {
+                        if (!line.trim()) continue;
+                        try {
+                            renderStep(JSON.parse(line));
+                        } catch (err) { }
+                    }
+                }
+
+                if (buffer.trim()) {
+                    try { renderStep(JSON.parse(buffer)); } catch (err) { }
+                }
+
+            } catch (err) {
+                runClientSideHeuristicSimulation();
+            } finally {
+                triggerBtn.disabled = false;
+                triggerBtn.className = "bg-brand-600 text-white hover:bg-brand-700 active:scale-[0.98] px-4 h-9 rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer";
+                triggerBtn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles text-[10px]"></i> RUN AUTO-DIAGNOSTICS`;
+            }
+        }
+
+        function runClientSideHeuristicSimulation() {
+            const incident = INCIDENTS[activeIncident];
+            if (!incident || !incident.steps) return;
+
+            let stepIdx = 0;
+            function runSequence() {
+                if (stepIdx < incident.steps.length) {
+                    renderStep(incident.steps[stepIdx]);
+                    stepIdx++;
+                    setTimeout(runSequence, 950);
+                }
+            }
+            runSequence();
+        }
+
+        function copyToClipboard() {
+            if (!lastReportMarkdown) return;
+            navigator.clipboard.writeText(lastReportMarkdown).then(() => {
+                const copyBtn = document.getElementById("btn-copy");
+                const originalContent = copyBtn.innerHTML;
+                copyBtn.innerHTML = '<i class="fa-solid fa-check text-emerald-500"></i> <span class="text-emerald-500 font-bold">Copied Document</span>';
+                setTimeout(() => { copyBtn.innerHTML = originalContent; }, 2000);
+            }).catch(err => {});
+        }
+
+        window.addEventListener("load", () => {
+            const aiProviderSelect = document.getElementById("ai-provider");
+            if (aiProviderSelect) {
+                aiProviderSelect.addEventListener("change", (e) => {
+                    const container = document.getElementById("api-key-container");
+                    if (e.target.value === "none") {
+                        container.classList.add("hidden");
+                    } else {
+                        container.classList.remove("hidden");
+                    }
+                });
+            }
+            fetchIncidents();
+        });
+    </script>
+</body>
+</html>

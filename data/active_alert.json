@@ -1,0 +1,9 @@
+{
+  "alert_id": "AL-9482",
+  "service": "checkout-service",
+  "status": "firing",
+  "name": "504 Gateway Timeout",
+  "endpoint": "/checkout",
+  "timestamp": "2026-05-23T10:31:16.448Z",
+  "description": "HTTP 504 gateway timeout rates exceeded 5% on checkout-service endpoints."
+}
